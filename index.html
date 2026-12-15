@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-area="agrarias">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Protótipo IC · Questionário e Tarefas com IA Integrada</title>
+  <meta name="description" content="Protótipo de coleta para pesquisa de Iniciação Científica combinando questionário integrado e tarefas práticas com chat de IA lateral para as quatro áreas.">
+  <meta name="theme-color" content="#1f6b48">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Pular para o conteúdo</a>
+
+  <header class="app-header" id="app-header">
+    <div class="wrap header-grid">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div class="brand-copy">
+          <span class="brand-title">Pesquisa IC · Uso de LLMs</span>
+          <span class="brand-sub">IF Goiano – Campus Iporá · Protótipo integrado (Cauã + Matheus)</span>
+        </div>
+      </div>
+
+      <nav class="area-switcher" aria-label="Selecionar área do conhecimento">
+        <button type="button" class="area-pill" data-area-btn="agrarias" aria-pressed="true">
+          <span class="area-dot" style="background-color: #1f6b48;" aria-hidden="true"></span>
+          <span>Agrárias</span>
+        </button>
+        <button type="button" class="area-pill" data-area-btn="exatas" aria-pressed="false">
+          <span class="area-dot" style="background-color: #1b56c6;" aria-hidden="true"></span>
+          <span>Exatas</span>
+        </button>
+        <button type="button" class="area-pill" data-area-btn="gestao" aria-pressed="false">
+          <span class="area-dot" style="background-color: #a85118;" aria-hidden="true"></span>
+          <span>Gestão</span>
+        </button>
+        <button type="button" class="area-pill" data-area-btn="professores" aria-pressed="false">
+          <span class="area-dot" style="background-color: #a62639;" aria-hidden="true"></span>
+          <span>Professores</span>
+        </button>
+      </nav>
+
+      <div class="telemetry-bar" aria-label="Indicadores de coleta em tempo real">
+        <div class="metric-chip" title="Tempo total nesta sessão">
+          <span class="metric-chip__label">Tempo</span>
+          <span class="metric-chip__value mono" id="timer-display">00:00</span>
+        </div>
+        <div class="metric-chip" title="Total de mensagens enviadas à IA nesta área">
+          <span class="metric-chip__label">Prompts</span>
+          <span class="metric-chip__value mono" id="prompt-count-display">0</span>
+        </div>
+        <button type="button" class="btn btn--secondary btn--compact" id="open-telemetry-btn">
+          Ver coleta
+        </button>
+      </div>
+    </div>
+
+    <nav class="step-nav" id="step-nav" aria-label="Etapas do instrumento">
+      <div class="wrap step-nav__inner">
+        <ol class="step-list" id="step-list"></ol>
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" class="app-main">
+    <div class="wrap">
+      <!-- ETAPA 0 A 4: QUESTIONÁRIO -->
+      <section id="questionnaire-view" class="stage-questionnaire" aria-labelledby="block-heading">
+        <div class="surface-card question-shell">
+          <div class="stage-meta">
+            <span class="badge badge--area" id="active-area-badge">Ciências Agrárias</span>
+            <span class="badge badge--neutral mono" id="block-code-badge">Bloco 0</span>
+            <span class="meta-note" id="block-mode-note">2 perguntas de exemplo por bloco · navegação livre</span>
+          </div>
+
+          <h1 id="block-heading" class="stage-title" tabindex="-1">Consentimento e perfil acadêmico</h1>
+          <p id="block-subtitle" class="stage-subtitle"></p>
+          <p id="block-note" class="inline-note" hidden></p>
+
+          <form id="questionnaire-form" novalidate>
+            <div id="rcle-box" class="rcle-box" hidden></div>
+            <div id="questions-container" class="questions-stack"></div>
+
+            <div class="stage-actions">
+              <button type="button" class="btn btn--secondary" id="prev-step-btn">Voltar</button>
+              <button type="button" class="btn btn--primary" id="next-step-btn">
+                <span id="next-step-label">Avançar</span>
+                <svg class="m-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8h9m0 0L9 4.5M12.5 8 9 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ETAPA 5: TAREFAS PRÁTICAS + CHAT LATERAL -->
+      <section id="tasks-view" class="stage-tasks" aria-labelledby="tasks-heading" hidden>
+        <div class="tasks-layout">
+          <div class="tasks-column" id="tasks-column">
+            <div class="surface-card task-shell">
+              <div class="stage-meta">
+                <span class="badge badge--area" id="tasks-area-badge">Ciências Agrárias</span>
+                <span class="badge badge--neutral mono" id="task-timer-badge">00:00 na tarefa</span>
+                <span class="badge badge--neutral mono" id="task-prompts-badge">0 msgs IA</span>
+              </div>
+
+              <h1 id="tasks-heading" class="stage-title" tabindex="-1">Tarefas práticas com apoio opcional da IA</h1>
+              <p class="stage-subtitle">
+                São quatro tarefas: 1 geral de nível fácil e 3 específicas da área (2 médias e 1 difícil). Você decide se e como consultar o assistente ao lado.
+              </p>
+
+              <div class="task-tabs" id="task-tabs" role="tablist" aria-label="Selecionar tarefa"></div>
+
+              <article class="task-prompt-card" aria-labelledby="task-card-title">
+                <div class="task-card-top">
+                  <span class="mono task-code" id="task-code-label">Tarefa 1</span>
+                  <span class="difficulty-pill" id="task-difficulty-pill" data-level="facil">Fácil · Geral</span>
+                </div>
+                <h2 id="task-card-title" class="task-card-title"></h2>
+                <p id="task-card-context" class="task-card-context"></p>
+                <p id="task-card-statement" class="task-card-statement"></p>
+
+                <div class="criteria-box">
+                  <h3 class="criteria-title">Critérios esperados na entrega</h3>
+                  <ul id="task-criteria-list" class="criteria-list"></ul>
+                </div>
+              </article>
+
+              <div class="answer-field-group">
+                <div class="answer-header">
+                  <label for="task-answer-input" class="field-label">Sua resposta final para esta tarefa</label>
+                  <span class="save-indicator mono" id="answer-save-status">Salvo localmente</span>
+                </div>
+                <textarea
+                  id="task-answer-input"
+                  name="taskAnswer"
+                  class="text-input answer-textarea"
+                  placeholder="Escreva aqui sua resposta final (você pode usar ideias do chat lateral, adaptando com suas palavras)..."
+                ></textarea>
+                <p class="field-hint" id="answer-word-count">0 palavras</p>
+              </div>
+
+              <div class="stage-actions">
+                <button type="button" class="btn btn--secondary" id="prev-task-btn">Tarefa anterior</button>
+                <button type="button" class="btn btn--primary" id="next-task-btn">
+                  <span id="next-task-label">Próxima tarefa</span>
+                  <svg class="m-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M3.5 8h9m0 0L9 4.5M12.5 8 9 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- CHAT LATERAL (STICKY NO DESKTOP / DRAWER NO MOBILE) -->
+          <aside class="chat-panel surface-card" id="ai-chat-panel" aria-label="Assistente de IA lateral">
+            <div class="chat-panel__header">
+              <div class="chat-title-row">
+                <div>
+                  <h2 class="chat-title">Assistente de IA</h2>
+                  <p class="chat-subtitle">Protótipo visual · respostas simuladas</p>
+                </div>
+                <button type="button" class="btn btn--secondary btn--compact chat-close-btn" id="close-chat-btn" aria-label="Fechar painel do assistente de IA">
+                  Fechar
+                </button>
+              </div>
+
+              <div class="chat-scope-bar">
+                <span class="scope-label">Visualização:</span>
+                <div class="scope-toggle" role="group" aria-label="Escopo das mensagens exibidas no chat">
+                  <button type="button" class="scope-btn" data-chat-scope="task" aria-pressed="true">Esta tarefa</button>
+                  <button type="button" class="scope-btn" data-chat-scope="all" aria-pressed="false">Chat único</button>
+                </div>
+              </div>
+
+              <div class="chat-telemetry-strip">
+                <span>Não insira nome, matrícula ou dados pessoais.</span>
+                <span class="mono" id="chat-turn-counter">Nesta: 0 · Total: 0</span>
+              </div>
+            </div>
+
+            <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+            <div class="chat-suggestions" id="chat-suggestions" aria-label="Exemplos de prompt para testar"></div>
+
+            <form class="chat-composer" id="chat-form">
+              <label for="chat-input" class="visually-hidden">Escreva seu prompt para a IA</label>
+              <textarea
+                id="chat-input"
+                name="prompt"
+                class="chat-input"
+                placeholder="Digite seu prompt para a IA (Enter envia, Shift+Enter quebra linha)..."
+                enterkeyhint="send"
+              ></textarea>
+              <button type="submit" class="btn btn--primary chat-send-btn" id="chat-send-btn">Enviar</button>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TELA FINAL: RESUMO DA COLETA -->
+      <section id="summary-view" class="stage-summary" aria-labelledby="summary-heading" hidden>
+        <div class="surface-card summary-shell">
+          <div class="stage-meta">
+            <span class="badge badge--area" id="summary-area-badge">Ciências Agrárias</span>
+            <span class="badge badge--neutral mono">Registro completo (protótipo)</span>
+          </div>
+
+          <h1 id="summary-heading" class="stage-title" tabindex="-1">Resumo da sessão e dados coletados</h1>
+          <p class="stage-subtitle">
+            Visão do que a aplicação registra automaticamente para analisar letramento, estratégias de prompt, qualidade da resposta da IA e indicadores de dependência.
+          </p>
+
+          <div class="summary-kpis" id="summary-kpis"></div>
+
+          <div class="summary-section">
+            <h2 class="summary-h2">Desempenho e interação por tarefa</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Tarefa</th>
+                    <th scope="col">Nível</th>
+                    <th scope="col">Tempo</th>
+                    <th scope="col">Msgs à IA</th>
+                    <th scope="col">Resposta final</th>
+                  </tr>
+                </thead>
+                <tbody id="summary-tasks-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="summary-section">
+            <h2 class="summary-h2">Prompts enviados e respostas da IA registrados</h2>
+            <div id="summary-interactions-list" class="interactions-log"></div>
+          </div>
+
+          <div class="stage-actions">
+            <button type="button" class="btn btn--secondary" id="back-to-tasks-btn">Voltar às tarefas</button>
+            <div class="action-cluster">
+              <button type="button" class="btn btn--secondary" id="copy-json-btn">Copiar JSON</button>
+              <button type="button" class="btn btn--primary" id="download-json-btn">Baixar JSON da coleta</button>
+            </div>
+          </div>
+          <p class="status-feedback" id="summary-copy-feedback" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- BACKDROP E BOTÃO FLUTUANTE DO CHAT NO MOBILE/TABLET -->
+  <div id="chat-backdrop" class="chat-backdrop" hidden></div>
+  <button
+    type="button"
+    class="mobile-chat-fab btn btn--primary"
+    id="mobile-chat-btn"
+    aria-controls="ai-chat-panel"
+    aria-expanded="false"
+    hidden
+  >
+    <span>Assistente IA</span>
+    <span class="fab-count mono" id="mobile-chat-badge">0</span>
+  </button>
+
+  <!-- MODAL DE TELEMETRIA AO VIVO -->
+  <dialog id="telemetry-dialog" class="telemetry-dialog" aria-labelledby="telemetry-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <div>
+          <h2 id="telemetry-title" class="dialog-title">Telemetria e payload da coleta</h2>
+          <p class="dialog-subtitle">Pré-visualização em tempo real do registro desta sessão.</p>
+        </div>
+        <button type="button" class="btn btn--secondary btn--compact" id="close-telemetry-btn" autofocus>
+          Fechar
+        </button>
+      </div>
+
+      <div class="dialog-metrics" id="dialog-metrics"></div>
+
+      <div class="dialog-json-block">
+        <div class="dialog-json-head">
+          <span class="field-label">JSON estruturado (tempo, respostas, prompts e saídas da IA)</span>
+          <button type="button" class="btn btn--secondary btn--compact" id="dialog-copy-json-btn">Copiar JSON</button>
+        </div>
+        <pre class="json-preview mono" id="telemetry-json-preview"></pre>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
