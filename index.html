@@ -1,237 +1,336 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-area="agrarias">
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Protótipo IC · Questionário e Tarefas com IA Integrada</title>
-  <meta name="description" content="Protótipo de coleta para pesquisa de Iniciação Científica combinando questionário integrado e tarefas práticas com chat de IA lateral para as quatro áreas.">
-  <meta name="theme-color" content="#1f6b48">
+  <title>Pesquisa sobre uso de IA na graduação · IF Goiano</title>
+  <meta name="description" content="Instrumento de coleta sobre estratégias de uso de inteligência artificial generativa em atividades acadêmicas.">
+  <meta name="theme-color" content="#1f1b16">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&family=Newsreader:opsz,wght@16..72,400;16..72,500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
   <script src="data.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Pular para o conteúdo</a>
 
-  <header class="app-header" id="app-header">
-    <div class="wrap header-grid">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <div class="brand-copy">
-          <span class="brand-title">Pesquisa IC · Uso de LLMs</span>
-          <span class="brand-sub">IF Goiano – Campus Iporá · Protótipo integrado (Cauã + Matheus)</span>
-        </div>
+  <!-- Barra discreta de progresso para o participante (visível nas etapas 1 a 4) -->
+  <div class="top-progress" id="top-progress" aria-hidden="true" hidden>
+    <div class="top-progress__fill" id="progress-fill"></div>
+  </div>
+
+  <!-- Barra exclusiva do Modo Desenvolvedor -->
+  <aside class="dev-bar dev-only" id="dev-bar" aria-label="Painel do modo desenvolvedor">
+    <div class="wrap dev-bar__inner">
+      <div class="dev-bar__brand">
+        <i data-lucide="code-2" aria-hidden="true"></i>
+        <span>Modo desenvolvedor</span>
       </div>
 
-      <nav class="area-switcher" aria-label="Selecionar área do conhecimento">
-        <button type="button" class="area-pill" data-area-btn="agrarias" aria-pressed="true">
-          <span class="area-dot" style="background-color: #1f6b48;" aria-hidden="true"></span>
-          <span>Agrárias</span>
-        </button>
-        <button type="button" class="area-pill" data-area-btn="exatas" aria-pressed="false">
-          <span class="area-dot" style="background-color: #1b56c6;" aria-hidden="true"></span>
-          <span>Exatas</span>
-        </button>
-        <button type="button" class="area-pill" data-area-btn="gestao" aria-pressed="false">
-          <span class="area-dot" style="background-color: #a85118;" aria-hidden="true"></span>
-          <span>Gestão</span>
-        </button>
-        <button type="button" class="area-pill" data-area-btn="professores" aria-pressed="false">
-          <span class="area-dot" style="background-color: #a62639;" aria-hidden="true"></span>
-          <span>Professores</span>
-        </button>
-      </nav>
+      <div class="dev-bar__group" role="group" aria-label="Alternar área para testes">
+        <button type="button" class="dev-pill" data-area-btn="agrarias" aria-pressed="false">Agrárias</button>
+        <button type="button" class="dev-pill" data-area-btn="exatas" aria-pressed="false">Exatas</button>
+        <button type="button" class="dev-pill" data-area-btn="gestao" aria-pressed="false">Gestão</button>
+        <button type="button" class="dev-pill" data-area-btn="professores" aria-pressed="false">Professores</button>
+      </div>
 
-      <div class="telemetry-bar" aria-label="Indicadores de coleta em tempo real">
-        <div class="metric-chip" title="Tempo total nesta sessão">
-          <span class="metric-chip__label">Tempo</span>
-          <span class="metric-chip__value mono" id="timer-display">00:00</span>
-        </div>
-        <div class="metric-chip" title="Total de mensagens enviadas à IA nesta área">
-          <span class="metric-chip__label">Prompts</span>
-          <span class="metric-chip__value mono" id="prompt-count-display">0</span>
-        </div>
-        <button type="button" class="btn btn--secondary btn--compact" id="open-telemetry-btn">
-          Ver coleta
+      <nav class="dev-bar__steps" id="dev-step-list" aria-label="Navegação rápida de etapas"></nav>
+
+      <div class="dev-bar__telemetry">
+        <span class="dev-metric mono" title="Tempo total acumulado discretamente">
+          <span>Tempo</span>
+          <strong id="timer-display">00:00</strong>
+        </span>
+        <span class="dev-metric mono" title="Prompts enviados nesta área">
+          <span>Prompts</span>
+          <strong id="prompt-count-display">0</strong>
+        </span>
+        <button type="button" class="dev-btn" id="open-telemetry-btn">
+          <i data-lucide="braces" aria-hidden="true"></i>
+          <span>Ver coleta</span>
+        </button>
+        <button type="button" class="dev-btn dev-btn--ghost" id="close-dev-btn" aria-label="Sair do modo desenvolvedor">
+          <i data-lucide="x" aria-hidden="true"></i>
         </button>
       </div>
     </div>
-
-    <nav class="step-nav" id="step-nav" aria-label="Etapas do instrumento">
-      <div class="wrap step-nav__inner">
-        <ol class="step-list" id="step-list"></ol>
-        <div class="progress-track" aria-hidden="true">
-          <div class="progress-fill" id="progress-fill"></div>
-        </div>
-      </div>
-    </nav>
-  </header>
+  </aside>
 
   <main id="main-content" class="app-main">
     <div class="wrap">
-      <!-- ETAPA 0 A 4: QUESTIONÁRIO -->
-      <section id="questionnaire-view" class="stage-questionnaire" aria-labelledby="block-heading">
-        <div class="surface-card question-shell">
-          <div class="stage-meta">
-            <span class="badge badge--area" id="active-area-badge">Ciências Agrárias</span>
-            <span class="badge badge--neutral mono" id="block-code-badge">Bloco 0</span>
-            <span class="meta-note" id="block-mode-note">2 perguntas de exemplo por bloco · navegação livre</span>
-          </div>
+      <!-- ETAPA 0: TELA INICIAL (RESUMO + CURSO + CONSENTIMENTO) -->
+      <section id="welcome-view" class="stage-welcome" aria-labelledby="welcome-heading">
+        <div class="welcome-shell">
+          <p class="institution-line">
+            <i data-lucide="graduation-cap" aria-hidden="true"></i>
+            <span>IF Goiano · Campus Iporá</span>
+          </p>
 
-          <h1 id="block-heading" class="stage-title" tabindex="-1">Consentimento e perfil acadêmico</h1>
-          <p id="block-subtitle" class="stage-subtitle"></p>
-          <p id="block-note" class="inline-note" hidden></p>
+          <h1 id="welcome-heading" class="welcome-title" tabindex="-1">
+            Uso de inteligência artificial em atividades acadêmicas
+          </h1>
 
-          <form id="questionnaire-form" novalidate>
-            <div id="rcle-box" class="rcle-box" hidden></div>
-            <div id="questions-container" class="questions-stack"></div>
+          <p class="welcome-summary">
+            Esta pesquisa investiga como estudantes universitários utilizam ferramentas de inteligência artificial em atividades do curso. A participação é anônima, sem coleta de nome ou matrícula, e envolve um questionário breve seguido de quatro atividades práticas.
+          </p>
 
-            <div class="stage-actions">
-              <button type="button" class="btn btn--secondary" id="prev-step-btn">Voltar</button>
-              <button type="button" class="btn btn--primary" id="next-step-btn">
-                <span id="next-step-label">Avançar</span>
-                <svg class="m-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="M3.5 8h9m0 0L9 4.5M12.5 8 9 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
+          <div class="surface-card welcome-card">
+            <div class="welcome-field">
+              <label for="welcome-course-select" class="field-label">Qual é o seu curso de graduação?</label>
+              <select id="welcome-course-select" name="course" class="select-input" aria-describedby="welcome-course-error">
+                <option value="">Selecione seu curso</option>
+              </select>
+              <div class="area-preview" id="welcome-area-preview" hidden>
+                <span class="area-dot" id="welcome-area-dot" aria-hidden="true"></span>
+                <span id="welcome-area-name"></span>
+              </div>
+              <p class="field-error" id="welcome-course-error" role="alert" hidden></p>
+            </div>
+
+            <div class="consent-section">
+              <div class="consent-header">
+                <span class="field-label consent-heading" id="consent-terms-heading">Termo de Consentimento Livre e Esclarecido</span>
+                <span class="consent-status" id="consent-read-status">
+                  <i data-lucide="arrow-down" aria-hidden="true"></i>
+                  <span>Role até o final</span>
+                </span>
+              </div>
+
+              <div class="consent-box-wrap" id="consent-box-wrap">
+                <div
+                  class="consent-scroll"
+                  id="consent-terms-box"
+                  tabindex="0"
+                  role="region"
+                  aria-labelledby="consent-terms-heading"
+                >
+                  <p><strong>1. Objetivo da pesquisa</strong><br>Você está sendo convidado(a) a participar de uma pesquisa acadêmica vinculada ao IF Goiano – Campus Iporá sobre como estudantes de graduação utilizam ferramentas de inteligência artificial generativa em atividades acadêmicas.</p>
+
+                  <p><strong>2. Como funciona a participação</strong><br>A atividade é composta por um questionário breve sobre perfil, uso e percepções de IA, seguido de quatro tarefas práticas realizadas nesta mesma página com apoio opcional de um assistente de IA integrado.</p>
+
+                  <p><strong>3. Anonimato e registro dos dados</strong><br>Não solicitamos nome, matrícula, e-mail ou qualquer dado que identifique você diretamente. São registradas de forma anônima as respostas do questionário, o tempo de realização, as mensagens trocadas com o assistente e as respostas finais das atividades.</p>
+
+                  <p><strong>4. Riscos, benefícios e desistência</strong><br>Os riscos são mínimos, limitados a eventual cansaço durante a leitura ou preenchimento. Sua participação é totalmente voluntária e você pode interrompê-la a qualquer momento, sem nenhum prejuízo acadêmico ou institucional.</p>
+
+                  <p><strong>5. Uso das informações (texto de teste)</strong><br>Os dados coletados serão analisados de maneira agregada exclusivamente para fins científicos e acadêmicos, respeitando a confidencialidade dos participantes. Este texto é provisório para fins de teste do instrumento.</p>
+                </div>
+              </div>
+
+              <label class="choice-item choice-item--disabled" id="rcle-consent-label" for="rcle-consent">
+                <input type="checkbox" id="rcle-consent" disabled aria-describedby="welcome-consent-hint welcome-consent-error">
+                <span>Li o termo de consentimento até o final e concordo em participar voluntariamente e de forma anônima.</span>
+              </label>
+              <p class="field-hint" id="welcome-consent-hint">Arraste o termo acima até o final para liberar a caixa de confirmação</p>
+              <p class="field-error" id="welcome-consent-error" role="alert" hidden></p>
+            </div>
+
+            <div class="welcome-actions">
+              <p class="welcome-ready-hint" id="welcome-ready-hint">Selecione o curso, leia o termo até o final e marque o aceite para iniciar</p>
+              <button type="button" class="btn btn--primary" id="start-survey-btn" disabled>
+                <span>Iniciar questionário</span>
+                <i data-lucide="arrow-right" aria-hidden="true"></i>
               </button>
             </div>
-          </form>
+          </div>
         </div>
       </section>
 
-      <!-- ETAPA 5: TAREFAS PRÁTICAS + CHAT LATERAL -->
-      <section id="tasks-view" class="stage-tasks" aria-labelledby="tasks-heading" hidden>
+      <!-- ETAPAS 1 A 3: QUESTIONÁRIO -->
+      <section id="questionnaire-view" class="stage-questionnaire" aria-labelledby="block-heading" hidden>
+        <div class="questionnaire-container">
+          <div class="stage-topline">
+            <div class="stage-context">
+              <span class="area-dot" id="q-area-dot" aria-hidden="true"></span>
+              <span id="q-area-label"></span>
+            </div>
+            <span class="stage-counter mono" id="q-stage-counter">Etapa 1 de 4</span>
+          </div>
+
+          <div class="surface-card question-shell">
+            <h1 id="block-heading" class="stage-title" tabindex="-1">Perfil e uso de IA</h1>
+            <p id="block-subtitle" class="stage-subtitle"></p>
+
+            <form id="questionnaire-form" novalidate>
+              <div id="questions-container" class="questions-stack"></div>
+
+              <div class="stage-actions">
+                <button type="button" class="btn btn--secondary" id="prev-step-btn">
+                  <i data-lucide="arrow-left" aria-hidden="true"></i>
+                  <span>Voltar</span>
+                </button>
+                <button type="button" class="btn btn--primary" id="next-step-btn">
+                  <span id="next-step-label">Continuar</span>
+                  <i data-lucide="arrow-right" aria-hidden="true"></i>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ETAPA 4: ATIVIDADES PRÁTICAS + CHAT DEDICADO POR ATIVIDADE -->
+      <section id="tasks-view" class="stage-tasks" aria-labelledby="task-card-title" hidden>
+        <div class="tasks-header" id="tasks-header">
+          <div class="stage-topline">
+            <div class="stage-context">
+              <span class="area-dot" id="tasks-area-dot" aria-hidden="true"></span>
+              <span id="tasks-area-label"></span>
+            </div>
+            <span class="stage-counter mono">Etapa 4 de 4 · Atividades práticas</span>
+          </div>
+
+          <div class="task-dev-strip dev-only" aria-label="Indicadores da atividade no modo desenvolvedor">
+            <span class="mono" id="task-timer-badge">00:00 na atividade</span>
+            <span class="mono" id="task-prompts-badge">0 prompts</span>
+          </div>
+
+          <div class="task-tabs" id="task-tabs" role="tablist" aria-label="Atividades práticas"></div>
+        </div>
+
         <div class="tasks-layout">
           <div class="tasks-column" id="tasks-column">
             <div class="surface-card task-shell">
-              <div class="stage-meta">
-                <span class="badge badge--area" id="tasks-area-badge">Ciências Agrárias</span>
-                <span class="badge badge--neutral mono" id="task-timer-badge">00:00 na tarefa</span>
-                <span class="badge badge--neutral mono" id="task-prompts-badge">0 msgs IA</span>
-              </div>
-
-              <h1 id="tasks-heading" class="stage-title" tabindex="-1">Tarefas práticas com apoio opcional da IA</h1>
-              <p class="stage-subtitle">
-                São quatro tarefas: 1 geral de nível fácil e 3 específicas da área (2 médias e 1 difícil). Você decide se e como consultar o assistente ao lado.
-              </p>
-
-              <div class="task-tabs" id="task-tabs" role="tablist" aria-label="Selecionar tarefa"></div>
-
-              <article class="task-prompt-card" aria-labelledby="task-card-title">
+              <article class="task-article">
                 <div class="task-card-top">
-                  <span class="mono task-code" id="task-code-label">Tarefa 1</span>
-                  <span class="difficulty-pill" id="task-difficulty-pill" data-level="facil">Fácil · Geral</span>
+                  <span class="mono task-code" id="task-code-label">Atividade 01 de 04</span>
+                  <span class="difficulty-tag" id="task-difficulty-pill" data-level="facil">Geral</span>
                 </div>
-                <h2 id="task-card-title" class="task-card-title"></h2>
+
+                <h1 id="task-card-title" class="task-card-title" tabindex="-1"></h1>
                 <p id="task-card-context" class="task-card-context"></p>
-                <p id="task-card-statement" class="task-card-statement"></p>
+
+                <div class="task-statement-box">
+                  <span class="task-statement-label">Enunciado</span>
+                  <p id="task-card-statement" class="task-card-statement"></p>
+                </div>
 
                 <div class="criteria-box">
-                  <h3 class="criteria-title">Critérios esperados na entrega</h3>
+                  <h2 class="criteria-title">O que deve constar na sua resposta</h2>
                   <ul id="task-criteria-list" class="criteria-list"></ul>
+                </div>
+
+                <div class="mobile-chat-inline-wrap">
+                  <button type="button" class="btn btn--secondary mobile-chat-inline-btn" id="inline-mobile-chat-btn">
+                    <i data-lucide="message-square-text" aria-hidden="true"></i>
+                    <span>Abrir assistente de IA desta atividade</span>
+                  </button>
                 </div>
               </article>
 
               <div class="answer-field-group">
                 <div class="answer-header">
-                  <label for="task-answer-input" class="field-label">Sua resposta final para esta tarefa</label>
-                  <span class="save-indicator mono" id="answer-save-status">Salvo localmente</span>
+                  <label for="task-answer-input" class="field-label">Sua resposta final</label>
+                  <div class="answer-meta mono">
+                    <span id="answer-word-count">0 palavras</span>
+                    <span class="save-indicator" id="answer-save-status">Salvo</span>
+                  </div>
                 </div>
                 <textarea
                   id="task-answer-input"
                   name="taskAnswer"
                   class="text-input answer-textarea"
-                  placeholder="Escreva aqui sua resposta final (você pode usar ideias do chat lateral, adaptando com suas palavras)..."
+                  placeholder="Escreva sua resposta final aqui"
                 ></textarea>
-                <p class="field-hint" id="answer-word-count">0 palavras</p>
               </div>
 
               <div class="stage-actions">
-                <button type="button" class="btn btn--secondary" id="prev-task-btn">Tarefa anterior</button>
+                <button type="button" class="btn btn--secondary" id="prev-task-btn">
+                  <i data-lucide="arrow-left" aria-hidden="true"></i>
+                  <span id="prev-task-label">Voltar ao questionário</span>
+                </button>
                 <button type="button" class="btn btn--primary" id="next-task-btn">
-                  <span id="next-task-label">Próxima tarefa</span>
-                  <svg class="m-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path d="M3.5 8h9m0 0L9 4.5M12.5 8 9 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
+                  <span id="next-task-label">Próxima atividade</span>
+                  <i data-lucide="arrow-right" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- CHAT LATERAL (STICKY NO DESKTOP / DRAWER NO MOBILE) -->
-          <aside class="chat-panel surface-card" id="ai-chat-panel" aria-label="Assistente de IA lateral">
+          <!-- CHAT LATERAL ISOLADO POR ATIVIDADE -->
+          <aside class="chat-panel surface-card" id="ai-chat-panel" aria-label="Assistente de IA da atividade">
             <div class="chat-panel__header">
               <div class="chat-title-row">
-                <div>
-                  <h2 class="chat-title">Assistente de IA</h2>
-                  <p class="chat-subtitle">Protótipo visual · respostas simuladas</p>
+                <div class="chat-title-wrap">
+                  <i data-lucide="message-square-text" aria-hidden="true"></i>
+                  <div>
+                    <h2 class="chat-title">Assistente</h2>
+                    <p class="chat-subtitle" id="chat-task-subtitle">Conversa da atividade 01</p>
+                  </div>
                 </div>
-                <button type="button" class="btn btn--secondary btn--compact chat-close-btn" id="close-chat-btn" aria-label="Fechar painel do assistente de IA">
-                  Fechar
+                <button type="button" class="btn btn--secondary btn--compact chat-close-btn" id="close-chat-btn" aria-label="Fechar assistente">
+                  <i data-lucide="x" aria-hidden="true"></i>
                 </button>
               </div>
 
-              <div class="chat-scope-bar">
-                <span class="scope-label">Visualização:</span>
-                <div class="scope-toggle" role="group" aria-label="Escopo das mensagens exibidas no chat">
-                  <button type="button" class="scope-btn" data-chat-scope="task" aria-pressed="true">Esta tarefa</button>
-                  <button type="button" class="scope-btn" data-chat-scope="all" aria-pressed="false">Chat único</button>
-                </div>
-              </div>
-
-              <div class="chat-telemetry-strip">
-                <span>Não insira nome, matrícula ou dados pessoais.</span>
-                <span class="mono" id="chat-turn-counter">Nesta: 0 · Total: 0</span>
+              <div class="chat-privacy-strip">
+                <i data-lucide="shield" aria-hidden="true"></i>
+                <span>Não informe nome, matrícula ou dados pessoais</span>
               </div>
             </div>
 
             <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
 
-            <div class="chat-suggestions" id="chat-suggestions" aria-label="Exemplos de prompt para testar"></div>
+            <div class="chat-suggestions dev-only" id="chat-suggestions" aria-label="Prompts de teste no modo desenvolvedor"></div>
 
             <form class="chat-composer" id="chat-form">
-              <label for="chat-input" class="visually-hidden">Escreva seu prompt para a IA</label>
+              <label for="chat-input" class="visually-hidden">Escreva uma mensagem para o assistente</label>
               <textarea
                 id="chat-input"
                 name="prompt"
                 class="chat-input"
-                placeholder="Digite seu prompt para a IA (Enter envia, Shift+Enter quebra linha)..."
+                placeholder="Escreva uma mensagem"
                 enterkeyhint="send"
               ></textarea>
-              <button type="submit" class="btn btn--primary chat-send-btn" id="chat-send-btn">Enviar</button>
+              <button type="submit" class="btn btn--primary chat-send-btn" id="chat-send-btn" aria-label="Enviar mensagem">
+                <i data-lucide="arrow-up" aria-hidden="true"></i>
+              </button>
             </form>
           </aside>
         </div>
       </section>
 
-      <!-- TELA FINAL: RESUMO DA COLETA -->
-      <section id="summary-view" class="stage-summary" aria-labelledby="summary-heading" hidden>
-        <div class="surface-card summary-shell">
-          <div class="stage-meta">
-            <span class="badge badge--area" id="summary-area-badge">Ciências Agrárias</span>
-            <span class="badge badge--neutral mono">Registro completo (protótipo)</span>
+      <!-- ETAPA 5: CONCLUSÃO + PAINEL DE COLETA (DEV ONLY) -->
+      <section id="summary-view" class="stage-summary" aria-labelledby="completion-heading" hidden>
+        <div class="surface-card completion-card">
+          <div class="completion-icon">
+            <i data-lucide="check-circle-2" class="icon--lg" aria-hidden="true"></i>
           </div>
-
-          <h1 id="summary-heading" class="stage-title" tabindex="-1">Resumo da sessão e dados coletados</h1>
-          <p class="stage-subtitle">
-            Visão do que a aplicação registra automaticamente para analisar letramento, estratégias de prompt, qualidade da resposta da IA e indicadores de dependência.
+          <h1 id="completion-heading" class="completion-title" tabindex="-1">Participação registrada</h1>
+          <p class="completion-body">
+            Suas respostas ao questionário e às atividades práticas foram registradas de forma anônima. Obrigado por contribuir com a pesquisa.
           </p>
+          <div class="completion-actions">
+            <button type="button" class="btn btn--secondary" id="restart-session-btn">
+              <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+              <span>Iniciar nova participação</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="surface-card dev-summary-shell dev-only">
+          <div class="dev-summary-head">
+            <div>
+              <h2 class="summary-h2">Dados coletados nesta sessão</h2>
+              <p class="stage-subtitle" id="summary-area-context">Visão visível apenas no modo desenvolvedor</p>
+            </div>
+            <span class="mono dev-badge" id="summary-area-badge">Ciências Agrárias</span>
+          </div>
 
           <div class="summary-kpis" id="summary-kpis"></div>
 
           <div class="summary-section">
-            <h2 class="summary-h2">Desempenho e interação por tarefa</h2>
+            <h3 class="summary-h3">Tempo e respostas por atividade</h3>
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th scope="col">Tarefa</th>
+                    <th scope="col">Atividade</th>
                     <th scope="col">Nível</th>
                     <th scope="col">Tempo</th>
-                    <th scope="col">Msgs à IA</th>
+                    <th scope="col">Prompts</th>
                     <th scope="col">Resposta final</th>
                   </tr>
                 </thead>
@@ -241,15 +340,24 @@
           </div>
 
           <div class="summary-section">
-            <h2 class="summary-h2">Prompts enviados e respostas da IA registrados</h2>
+            <h3 class="summary-h3">Histórico de prompts e respostas</h3>
             <div id="summary-interactions-list" class="interactions-log"></div>
           </div>
 
           <div class="stage-actions">
-            <button type="button" class="btn btn--secondary" id="back-to-tasks-btn">Voltar às tarefas</button>
+            <button type="button" class="btn btn--secondary" id="back-to-tasks-btn">
+              <i data-lucide="arrow-left" aria-hidden="true"></i>
+              <span>Voltar às atividades</span>
+            </button>
             <div class="action-cluster">
-              <button type="button" class="btn btn--secondary" id="copy-json-btn">Copiar JSON</button>
-              <button type="button" class="btn btn--primary" id="download-json-btn">Baixar JSON da coleta</button>
+              <button type="button" class="btn btn--secondary" id="copy-json-btn">
+                <i data-lucide="copy" aria-hidden="true"></i>
+                <span>Copiar JSON</span>
+              </button>
+              <button type="button" class="btn btn--primary" id="download-json-btn">
+                <i data-lucide="download" aria-hidden="true"></i>
+                <span>Baixar JSON</span>
+              </button>
             </div>
           </div>
           <p class="status-feedback" id="summary-copy-feedback" role="status" aria-live="polite"></p>
@@ -257,6 +365,16 @@
       </section>
     </div>
   </main>
+
+  <!-- RODAPÉ DISCRETO COM BOTÃO DE MODO DESENVOLVEDOR -->
+  <footer class="app-footer" id="app-footer">
+    <div class="wrap app-footer__inner">
+      <button type="button" class="dev-toggle-btn" id="toggle-dev-btn" aria-pressed="false">
+        <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
+        <span id="toggle-dev-label">Modo desenvolvedor</span>
+      </button>
+    </div>
+  </footer>
 
   <!-- BACKDROP E BOTÃO FLUTUANTE DO CHAT NO MOBILE/TABLET -->
   <div id="chat-backdrop" class="chat-backdrop" hidden></div>
@@ -268,20 +386,21 @@
     aria-expanded="false"
     hidden
   >
-    <span>Assistente IA</span>
-    <span class="fab-count mono" id="mobile-chat-badge">0</span>
+    <i data-lucide="message-square-text" aria-hidden="true"></i>
+    <span>Assistente</span>
   </button>
 
-  <!-- MODAL DE TELEMETRIA AO VIVO -->
-  <dialog id="telemetry-dialog" class="telemetry-dialog" aria-labelledby="telemetry-title">
+  <!-- MODAL DE TELEMETRIA NO MODO DESENVOLVEDOR -->
+  <dialog id="telemetry-dialog" class="telemetry-dialog" closedby="any" aria-labelledby="telemetry-title">
     <div class="dialog-inner">
       <div class="dialog-header">
         <div>
-          <h2 id="telemetry-title" class="dialog-title">Telemetria e payload da coleta</h2>
-          <p class="dialog-subtitle">Pré-visualização em tempo real do registro desta sessão.</p>
+          <h2 id="telemetry-title" class="dialog-title">Coleta em tempo real</h2>
+          <p class="dialog-subtitle">Pré-visualização do registro estruturado desta sessão</p>
         </div>
-        <button type="button" class="btn btn--secondary btn--compact" id="close-telemetry-btn" autofocus>
-          Fechar
+        <button type="button" class="btn btn--secondary btn--compact" id="close-telemetry-btn" aria-label="Fechar janela">
+          <i data-lucide="x" aria-hidden="true"></i>
+          <span>Fechar</span>
         </button>
       </div>
 
@@ -289,8 +408,17 @@
 
       <div class="dialog-json-block">
         <div class="dialog-json-head">
-          <span class="field-label">JSON estruturado (tempo, respostas, prompts e saídas da IA)</span>
-          <button type="button" class="btn btn--secondary btn--compact" id="dialog-copy-json-btn">Copiar JSON</button>
+          <span class="field-label">Payload JSON</span>
+          <div class="action-cluster">
+            <button type="button" class="btn btn--secondary btn--compact" id="dialog-copy-json-btn">
+              <i data-lucide="copy" aria-hidden="true"></i>
+              <span>Copiar JSON</span>
+            </button>
+            <button type="button" class="btn btn--primary btn--compact" id="dialog-download-json-btn">
+              <i data-lucide="download" aria-hidden="true"></i>
+              <span>Baixar JSON</span>
+            </button>
+          </div>
         </div>
         <pre class="json-preview mono" id="telemetry-json-preview"></pre>
       </div>

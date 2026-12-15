@@ -1,15 +1,16 @@
-/* Protótipo IC — estado por área, cronômetro, chat lateral simulado, drawer mobile e exportação JSON */
+/* Lógica do instrumento: tela inicial, questionário, atividades com chat isolado por tarefa e modo desenvolvedor */
 (function (global) {
   "use strict";
 
   var DATA = global.IC_DATA;
   if (!DATA) return;
 
-  var TOTAL_STEPS = DATA.BLOCKS.length + 1; // 0..4 questionário + 5 tarefas
+  var STEP_COUNT_FOR_PROGRESS = 4; // Etapas 1..4 (3 blocos + atividades)
 
   function createEmptyAreaState(areaId) {
     return {
       areaId: areaId,
+      selectedCourse: "",
       rcleAccepted: false,
       answers: {},
       taskAnswers: { t1: "", t2: "", t3: "", t4: "" },
@@ -18,53 +19,77 @@
     };
   }
 
-  var state = {
-    activeAreaId: "agrarias",
-    currentStep: 0, // 0..4 = blocos, 5 = tarefas, 6 = resumo
-    activeTaskId: "t1",
-    chatScope: "task", // "task" | "all"
-    mobileChatOpen: false,
-    sessionStartedAt: new Date().toISOString(),
-    globalElapsedSeconds: 0,
-    stepTimeSeconds: [0, 0, 0, 0, 0, 0],
-    timerRunning: true,
-    areas: {
-      agrarias: createEmptyAreaState("agrarias"),
-      exatas: createEmptyAreaState("exatas"),
-      gestao: createEmptyAreaState("gestao"),
-      professores: createEmptyAreaState("professores")
-    }
-  };
+  function createInitialState() {
+    var params = new URLSearchParams(global.location.search);
+    return {
+      devMode: params.get("dev") === "1",
+      activeAreaId: null,
+      selectedCourse: "",
+      termsRead: false,
+      welcomeConsentChecked: false,
+      currentStep: 0, // 0 = início, 1..3 = blocos, 4 = atividades, 5 = conclusão
+      activeTaskId: "t1",
+      mobileChatOpen: false,
+      sessionStartedAt: new Date().toISOString(),
+      globalElapsedSeconds: 0,
+      stepTimeSeconds: [0, 0, 0, 0, 0], // passos 0..4
+      timerRunning: true,
+      areas: {
+        agrarias: createEmptyAreaState("agrarias"),
+        exatas: createEmptyAreaState("exatas"),
+        gestao: createEmptyAreaState("gestao"),
+        professores: createEmptyAreaState("professores")
+      }
+    };
+  }
+
+  var state = createInitialState();
 
   /* Referências DOM */
   var els = {
-    appHeader: document.getElementById("app-header"),
-    stepNav: document.getElementById("step-nav"),
-    stepList: document.getElementById("step-list"),
+    topProgress: document.getElementById("top-progress"),
     progressFill: document.getElementById("progress-fill"),
+
+    devBar: document.getElementById("dev-bar"),
+    devStepList: document.getElementById("dev-step-list"),
     timerDisplay: document.getElementById("timer-display"),
     promptCountDisplay: document.getElementById("prompt-count-display"),
     openTelemetryBtn: document.getElementById("open-telemetry-btn"),
+    closeDevBtn: document.getElementById("close-dev-btn"),
     areaButtons: Array.prototype.slice.call(document.querySelectorAll("[data-area-btn]")),
 
+    welcomeView: document.getElementById("welcome-view"),
+    welcomeHeading: document.getElementById("welcome-heading"),
+    welcomeCourseSelect: document.getElementById("welcome-course-select"),
+    welcomeAreaPreview: document.getElementById("welcome-area-preview"),
+    welcomeAreaName: document.getElementById("welcome-area-name"),
+    welcomeCourseError: document.getElementById("welcome-course-error"),
+    consentBoxWrap: document.getElementById("consent-box-wrap"),
+    consentTermsBox: document.getElementById("consent-terms-box"),
+    consentReadStatus: document.getElementById("consent-read-status"),
+    rcleConsentLabel: document.getElementById("rcle-consent-label"),
+    rcleConsent: document.getElementById("rcle-consent"),
+    welcomeConsentHint: document.getElementById("welcome-consent-hint"),
+    welcomeConsentError: document.getElementById("welcome-consent-error"),
+    welcomeReadyHint: document.getElementById("welcome-ready-hint"),
+    startSurveyBtn: document.getElementById("start-survey-btn"),
+
     questionnaireView: document.getElementById("questionnaire-view"),
-    activeAreaBadge: document.getElementById("active-area-badge"),
-    blockCodeBadge: document.getElementById("block-code-badge"),
+    qAreaLabel: document.getElementById("q-area-label"),
+    qStageCounter: document.getElementById("q-stage-counter"),
     blockHeading: document.getElementById("block-heading"),
     blockSubtitle: document.getElementById("block-subtitle"),
-    blockNote: document.getElementById("block-note"),
-    rcleBox: document.getElementById("rcle-box"),
     questionsContainer: document.getElementById("questions-container"),
     prevStepBtn: document.getElementById("prev-step-btn"),
     nextStepBtn: document.getElementById("next-step-btn"),
     nextStepLabel: document.getElementById("next-step-label"),
 
     tasksView: document.getElementById("tasks-view"),
+    tasksHeader: document.getElementById("tasks-header"),
     tasksColumn: document.getElementById("tasks-column"),
-    tasksAreaBadge: document.getElementById("tasks-area-badge"),
+    tasksAreaLabel: document.getElementById("tasks-area-label"),
     taskTimerBadge: document.getElementById("task-timer-badge"),
     taskPromptsBadge: document.getElementById("task-prompts-badge"),
-    tasksHeading: document.getElementById("tasks-heading"),
     taskTabs: document.getElementById("task-tabs"),
     taskCodeLabel: document.getElementById("task-code-label"),
     taskDifficultyPill: document.getElementById("task-difficulty-pill"),
@@ -76,6 +101,7 @@
     answerSaveStatus: document.getElementById("answer-save-status"),
     answerWordCount: document.getElementById("answer-word-count"),
     prevTaskBtn: document.getElementById("prev-task-btn"),
+    prevTaskLabel: document.getElementById("prev-task-label"),
     nextTaskBtn: document.getElementById("next-task-btn"),
     nextTaskLabel: document.getElementById("next-task-label"),
 
@@ -83,9 +109,8 @@
     closeChatBtn: document.getElementById("close-chat-btn"),
     chatBackdrop: document.getElementById("chat-backdrop"),
     mobileChatBtn: document.getElementById("mobile-chat-btn"),
-    mobileChatBadge: document.getElementById("mobile-chat-badge"),
-    scopeButtons: Array.prototype.slice.call(document.querySelectorAll("[data-chat-scope]")),
-    chatTurnCounter: document.getElementById("chat-turn-counter"),
+    inlineMobileChatBtn: document.getElementById("inline-mobile-chat-btn"),
+    chatTaskSubtitle: document.getElementById("chat-task-subtitle"),
     chatMessages: document.getElementById("chat-messages"),
     chatSuggestions: document.getElementById("chat-suggestions"),
     chatForm: document.getElementById("chat-form"),
@@ -93,8 +118,10 @@
     chatSendBtn: document.getElementById("chat-send-btn"),
 
     summaryView: document.getElementById("summary-view"),
+    completionHeading: document.getElementById("completion-heading"),
+    restartSessionBtn: document.getElementById("restart-session-btn"),
+    summaryAreaContext: document.getElementById("summary-area-context"),
     summaryAreaBadge: document.getElementById("summary-area-badge"),
-    summaryHeading: document.getElementById("summary-heading"),
     summaryKpis: document.getElementById("summary-kpis"),
     summaryTasksTbody: document.getElementById("summary-tasks-tbody"),
     summaryInteractionsList: document.getElementById("summary-interactions-list"),
@@ -103,15 +130,30 @@
     downloadJsonBtn: document.getElementById("download-json-btn"),
     summaryCopyFeedback: document.getElementById("summary-copy-feedback"),
 
+    appFooter: document.getElementById("app-footer"),
+    toggleDevBtn: document.getElementById("toggle-dev-btn"),
+    toggleDevLabel: document.getElementById("toggle-dev-label"),
+
     telemetryDialog: document.getElementById("telemetry-dialog"),
     closeTelemetryBtn: document.getElementById("close-telemetry-btn"),
     dialogMetrics: document.getElementById("dialog-metrics"),
     dialogCopyJsonBtn: document.getElementById("dialog-copy-json-btn"),
+    dialogDownloadJsonBtn: document.getElementById("dialog-download-json-btn"),
     telemetryJsonPreview: document.getElementById("telemetry-json-preview")
   };
 
+  function refreshIcons() {
+    if (global.lucide && typeof global.lucide.createIcons === "function") {
+      global.lucide.createIcons();
+    }
+  }
+
+  function getEffectiveAreaId() {
+    return state.activeAreaId || "agrarias";
+  }
+
   function getActiveAreaState() {
-    return state.areas[state.activeAreaId];
+    return state.areas[getEffectiveAreaId()];
   }
 
   function formatDuration(totalSeconds) {
@@ -137,8 +179,15 @@
     return counts;
   }
 
+  function getContextLabel(area) {
+    if (state.selectedCourse) {
+      return state.selectedCourse + " · " + area.name;
+    }
+    return area.name;
+  }
+
   /* ==========================================================================
-     Cronômetro de formulário, blocos e tarefas
+     Coleta discreta de tempo (sempre ativa, visível apenas no modo dev)
      ========================================================================== */
 
   var lastTickMs = Date.now();
@@ -153,38 +202,110 @@
     if (state.currentStep >= 0 && state.currentStep < state.stepTimeSeconds.length) {
       state.stepTimeSeconds[state.currentStep] += delta;
     }
-    if (state.currentStep === 5) {
+    if (state.currentStep === 4) {
       var areaState = getActiveAreaState();
       areaState.taskTimeSeconds[state.activeTaskId] = (areaState.taskTimeSeconds[state.activeTaskId] || 0) + delta;
     }
 
-    updateTimersUI();
+    updateDevTelemetryUI();
   }, 1000);
 
-  function updateTimersUI() {
+  function updateDevTelemetryUI() {
     els.timerDisplay.textContent = formatDuration(state.globalElapsedSeconds);
-    var areaState = getActiveAreaState();
-    var taskSecs = areaState.taskTimeSeconds[state.activeTaskId] || 0;
-    els.taskTimerBadge.textContent = formatDuration(taskSecs) + " na tarefa";
-  }
-
-  function updatePromptCountersUI() {
     var areaState = getActiveAreaState();
     var total = areaState.interactions.length;
     var byTask = getTaskCountMap(areaState);
     var currentCount = byTask[state.activeTaskId] || 0;
+    var taskSecs = areaState.taskTimeSeconds[state.activeTaskId] || 0;
 
     els.promptCountDisplay.textContent = String(total);
-    els.taskPromptsBadge.textContent = currentCount + (currentCount === 1 ? " msg IA" : " msgs IA");
-    els.mobileChatBadge.textContent = String(total);
-    els.chatTurnCounter.textContent = "Nesta: " + currentCount + " · Total: " + total;
+    els.taskTimerBadge.textContent = formatDuration(taskSecs) + " na atividade";
+    els.taskPromptsBadge.textContent = currentCount + (currentCount === 1 ? " prompt" : " prompts");
+
+    if (state.devMode && state.currentStep === 4) {
+      var tabDevs = els.taskTabs.querySelectorAll("[data-tab-dev]");
+      tabDevs.forEach(function (node) {
+        var tid = node.dataset.tabDev;
+        var q = byTask[tid] || 0;
+        var s = areaState.taskTimeSeconds[tid] || 0;
+        node.textContent = q + " msgs · " + formatDuration(s);
+      });
+    }
   }
 
   /* ==========================================================================
-     Seletor das 4 áreas e tema visual
+     Modo Desenvolvedor
      ========================================================================== */
 
-  function setArea(areaId) {
+  function setDevMode(enabled) {
+    state.devMode = Boolean(enabled);
+    document.documentElement.dataset.dev = state.devMode ? "true" : "false";
+    els.toggleDevBtn.setAttribute("aria-pressed", state.devMode ? "true" : "false");
+    els.toggleDevLabel.textContent = state.devMode ? "Sair do modo desenvolvedor" : "Modo desenvolvedor";
+
+    if (state.devMode && !state.activeAreaId) {
+      setArea("agrarias", { skipRender: true });
+    }
+
+    renderDevStepNav();
+    renderCurrentView();
+    updateWelcomeSubmitState();
+    updateDevTelemetryUI();
+    refreshIcons();
+  }
+
+  function renderDevStepNav() {
+    var steps = [
+      { idx: 0, label: "Início" },
+      { idx: 1, label: "1. Perfil" },
+      { idx: 2, label: "2. Letramento" },
+      { idx: 3, label: "3. Percepções" },
+      { idx: 4, label: "4. Atividades" },
+      { idx: 5, label: "5. Coleta" }
+    ];
+    els.devStepList.innerHTML = "";
+    steps.forEach(function (s) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "dev-step-btn";
+      btn.textContent = s.label;
+      if (state.currentStep === s.idx) {
+        btn.setAttribute("aria-current", "step");
+      }
+      btn.addEventListener("click", function () {
+        if (!state.activeAreaId) setArea("agrarias", { skipRender: true });
+        goToStep(s.idx);
+      });
+      els.devStepList.appendChild(btn);
+    });
+  }
+
+  /* ==========================================================================
+     Área e Curso (Tema visual derivado da seleção)
+     ========================================================================== */
+
+  function populateCourseSelect() {
+    var groups = DATA.getAllCoursesGrouped();
+    while (els.welcomeCourseSelect.options.length > 1) {
+      els.welcomeCourseSelect.remove(1);
+    }
+    var existingGroups = els.welcomeCourseSelect.querySelectorAll("optgroup");
+    existingGroups.forEach(function (g) { g.remove(); });
+
+    groups.forEach(function (group) {
+      var optgroup = document.createElement("optgroup");
+      optgroup.label = group.areaName;
+      group.courses.forEach(function (courseName) {
+        var opt = document.createElement("option");
+        opt.value = group.areaId + "::" + courseName;
+        opt.textContent = courseName;
+        optgroup.appendChild(opt);
+      });
+      els.welcomeCourseSelect.appendChild(optgroup);
+    });
+  }
+
+  function setArea(areaId, options) {
     if (!state.areas[areaId]) return;
     state.activeAreaId = areaId;
 
@@ -193,221 +314,284 @@
     var themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) themeMeta.setAttribute("content", area.accent);
 
+    if (state.welcomeConsentChecked) {
+      state.areas[areaId].rcleAccepted = true;
+    }
+
     els.areaButtons.forEach(function (btn) {
       btn.setAttribute("aria-pressed", btn.dataset.areaBtn === areaId ? "true" : "false");
     });
 
-    els.activeAreaBadge.textContent = area.name;
-    els.tasksAreaBadge.textContent = area.name;
-    els.summaryAreaBadge.textContent = area.name;
+    els.welcomeAreaName.textContent = "Área: " + area.name;
+    els.welcomeAreaPreview.hidden = false;
 
-    renderCurrentView();
-    updatePromptCountersUI();
-    updateTimersUI();
+    if (!options || !options.skipRender) {
+      renderCurrentView();
+    }
+    updateDevTelemetryUI();
+  }
+
+  function clearAreaTheme() {
+    state.activeAreaId = null;
+    document.documentElement.removeAttribute("data-area");
+    var themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute("content", "#1f1b16");
+    els.welcomeAreaPreview.hidden = true;
+    els.areaButtons.forEach(function (btn) {
+      btn.setAttribute("aria-pressed", "false");
+    });
   }
 
   /* ==========================================================================
-     Navegação por etapas (0..4 questionário, 5 tarefas, 6 resumo)
+     Navegação por Etapas (0 = Início, 1..3 = Questionário, 4 = Tarefas, 5 = Fim)
      ========================================================================== */
 
-  function renderStepNav() {
-    els.stepList.innerHTML = "";
-    for (var i = 0; i < DATA.BLOCKS.length; i++) {
-      addStepButton(i, DATA.BLOCKS[i].stepLabel);
+  function updateTopProgress() {
+    var inProgressStages = state.currentStep >= 1 && state.currentStep <= 4;
+    els.topProgress.hidden = !inProgressStages;
+    if (inProgressStages) {
+      var ratio = state.currentStep / STEP_COUNT_FOR_PROGRESS;
+      els.progressFill.style.transform = "scaleX(" + ratio.toFixed(4) + ")";
+    } else {
+      els.progressFill.style.transform = "scaleX(0)";
     }
-    addStepButton(5, "5. Tarefas + IA");
-
-    var clampedStep = Math.min(state.currentStep, 5);
-    var pct = ((clampedStep + 1) / TOTAL_STEPS) * 100;
-    els.progressFill.style.width = pct.toFixed(2) + "%";
-  }
-
-  function addStepButton(stepIndex, label) {
-    var li = document.createElement("li");
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "step-btn";
-    btn.textContent = label;
-    if (state.currentStep === stepIndex) {
-      btn.setAttribute("aria-current", "step");
-    }
-    btn.addEventListener("click", function () {
-      goToStep(stepIndex);
-    });
-    li.appendChild(btn);
-    els.stepList.appendChild(li);
   }
 
   function goToStep(stepIndex) {
     if (state.mobileChatOpen) closeMobileChat();
+    if (stepIndex >= 1 && !state.activeAreaId) {
+      setArea("agrarias", { skipRender: true });
+    }
     state.currentStep = stepIndex;
-    state.timerRunning = stepIndex !== 6;
+    state.timerRunning = stepIndex !== 5;
     renderCurrentView();
 
-    var targetHeading = stepIndex <= 4
-      ? els.blockHeading
-      : stepIndex === 5
-        ? els.tasksHeading
-        : els.summaryHeading;
+    var targetHeading = stepIndex === 0
+      ? els.welcomeHeading
+      : stepIndex <= 3
+        ? els.blockHeading
+        : stepIndex === 4
+          ? els.taskCardTitle
+          : els.completionHeading;
+
     if (targetHeading) {
       targetHeading.focus({ preventScroll: true });
     }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    global.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function renderCurrentView() {
-    renderStepNav();
-    var isSummary = state.currentStep === 6;
-    var isTasks = state.currentStep === 5;
-    var isQuestionnaire = state.currentStep <= 4;
+    updateTopProgress();
+    if (state.devMode) renderDevStepNav();
 
+    var isWelcome = state.currentStep === 0;
+    var isQuestionnaire = state.currentStep >= 1 && state.currentStep <= 3;
+    var isTasks = state.currentStep === 4;
+    var isSummary = state.currentStep === 5;
+
+    els.welcomeView.hidden = !isWelcome;
     els.questionnaireView.hidden = !isQuestionnaire;
     els.tasksView.hidden = !isTasks;
     els.summaryView.hidden = !isSummary;
     els.mobileChatBtn.hidden = !isTasks;
 
-    if (isQuestionnaire) {
-      renderQuestionnaireBlock(state.currentStep);
+    if (isWelcome) {
+      renderWelcomeView();
+    } else if (isQuestionnaire) {
+      renderQuestionnaireBlock(state.currentStep - 1);
     } else if (isTasks) {
       renderTasksStage();
     } else {
       renderSummaryStage();
     }
+
+    refreshIcons();
   }
 
   /* ==========================================================================
-     Renderização do Questionário (Blocos 0 a 4)
+     Etapa 0: Tela Inicial
+     ========================================================================== */
+
+  function unlockConsentTerms() {
+    if (state.termsRead) return;
+    state.termsRead = true;
+    els.consentBoxWrap.classList.add("is-read");
+    els.consentReadStatus.classList.add("is-read");
+    els.consentReadStatus.innerHTML = "<i data-lucide=\"check\" aria-hidden=\"true\"></i><span>Leitura concluída</span>";
+    els.rcleConsent.disabled = false;
+    els.rcleConsentLabel.classList.remove("choice-item--disabled");
+    els.welcomeConsentHint.textContent = "Termo lido. Marque a caixa acima para confirmar sua participação.";
+    updateWelcomeSubmitState();
+    refreshIcons();
+  }
+
+  function checkConsentScroll() {
+    if (state.termsRead || !els.consentTermsBox) return;
+    var el = els.consentTermsBox;
+    if (el.clientHeight === 0) return;
+    var reachedBottom = el.scrollHeight <= el.clientHeight + 8 || (el.scrollTop + el.clientHeight >= el.scrollHeight - 16);
+    if (reachedBottom) {
+      unlockConsentTerms();
+    }
+  }
+
+  function updateWelcomeSubmitState() {
+    var hasCourse = Boolean(els.welcomeCourseSelect.value);
+    var hasConsent = Boolean(els.rcleConsent.checked);
+    var canStart = state.devMode || (hasCourse && state.termsRead && hasConsent);
+    els.startSurveyBtn.disabled = !canStart;
+
+    if (state.devMode) {
+      els.welcomeReadyHint.textContent = "Modo desenvolvedor ativo";
+    } else if (!hasCourse && !state.termsRead) {
+      els.welcomeReadyHint.textContent = "Selecione o curso e leia o termo até o final para iniciar";
+    } else if (!hasCourse) {
+      els.welcomeReadyHint.textContent = "Selecione seu curso para liberar o início";
+    } else if (!state.termsRead) {
+      els.welcomeReadyHint.textContent = "Arraste o termo até o final para liberar o aceite";
+    } else if (!hasConsent) {
+      els.welcomeReadyHint.textContent = "Marque a caixa de concordância para iniciar";
+    } else {
+      els.welcomeReadyHint.textContent = "Tudo pronto para iniciar";
+    }
+  }
+
+  function renderWelcomeView() {
+    els.rcleConsent.checked = Boolean(
+      state.activeAreaId ? getActiveAreaState().rcleAccepted : state.welcomeConsentChecked
+    );
+
+    if (state.termsRead) {
+      els.consentBoxWrap.classList.add("is-read");
+      els.consentReadStatus.classList.add("is-read");
+      els.consentReadStatus.innerHTML = "<i data-lucide=\"check\" aria-hidden=\"true\"></i><span>Leitura concluída</span>";
+      els.rcleConsent.disabled = false;
+      els.rcleConsentLabel.classList.remove("choice-item--disabled");
+      els.welcomeConsentHint.textContent = "Termo lido. Marque a caixa acima para confirmar sua participação.";
+    } else {
+      els.consentBoxWrap.classList.remove("is-read");
+      els.consentReadStatus.classList.remove("is-read");
+      els.consentReadStatus.innerHTML = "<i data-lucide=\"arrow-down\" aria-hidden=\"true\"></i><span>Role até o final</span>";
+      els.rcleConsent.disabled = true;
+      els.rcleConsentLabel.classList.add("choice-item--disabled");
+      els.welcomeConsentHint.textContent = "Arraste o termo acima até o final para liberar a caixa de confirmação";
+    }
+
+    if (state.selectedCourse && state.activeAreaId) {
+      var val = state.activeAreaId + "::" + state.selectedCourse;
+      els.welcomeCourseSelect.value = val;
+      var area = DATA.getAreaById(state.activeAreaId);
+      els.welcomeAreaName.textContent = "Área: " + area.name;
+      els.welcomeAreaPreview.hidden = false;
+    } else {
+      els.welcomeCourseSelect.value = "";
+      els.welcomeAreaPreview.hidden = true;
+    }
+
+    updateWelcomeSubmitState();
+    global.requestAnimationFrame(checkConsentScroll);
+  }
+
+  function validateAndStart() {
+    var hasCourse = Boolean(els.welcomeCourseSelect.value);
+    var hasConsent = Boolean(els.rcleConsent.checked);
+
+    els.welcomeCourseError.hidden = true;
+    els.welcomeCourseSelect.removeAttribute("aria-invalid");
+    els.welcomeConsentError.hidden = true;
+    els.rcleConsent.removeAttribute("aria-invalid");
+
+    if (!state.devMode) {
+      var firstInvalid = null;
+      if (!hasCourse) {
+        els.welcomeCourseSelect.setAttribute("aria-invalid", "true");
+        els.welcomeCourseError.textContent = "Selecione seu curso para continuar.";
+        els.welcomeCourseError.hidden = false;
+        firstInvalid = els.welcomeCourseSelect;
+      }
+      if (!state.termsRead) {
+        els.welcomeConsentError.textContent = "Role o termo de consentimento até o final para liberar o aceite.";
+        els.welcomeConsentError.hidden = false;
+        if (!firstInvalid) firstInvalid = els.consentTermsBox;
+      } else if (!hasConsent) {
+        els.rcleConsent.setAttribute("aria-invalid", "true");
+        els.welcomeConsentError.textContent = "Confirme o aceite de participação para continuar.";
+        els.welcomeConsentError.hidden = false;
+        if (!firstInvalid) firstInvalid = els.rcleConsent;
+      }
+      if (firstInvalid) {
+        firstInvalid.focus();
+        return;
+      }
+    }
+
+    if (!state.activeAreaId) {
+      setArea("agrarias", { skipRender: true });
+    }
+    goToStep(1);
+  }
+
+  /* ==========================================================================
+     Etapas 1 a 3: Questionário (3 blocos)
      ========================================================================== */
 
   function renderQuestionnaireBlock(blockIndex) {
     var block = DATA.BLOCKS[blockIndex];
-    var area = DATA.getAreaById(state.activeAreaId);
+    var area = DATA.getAreaById(getEffectiveAreaId());
     var areaState = getActiveAreaState();
 
-    els.activeAreaBadge.textContent = area.name;
-    els.blockCodeBadge.textContent = block.code;
+    els.qAreaLabel.textContent = getContextLabel(area);
+    els.qStageCounter.textContent = "Etapa " + (blockIndex + 1) + " de " + STEP_COUNT_FOR_PROGRESS;
     els.blockHeading.textContent = block.title;
     els.blockSubtitle.textContent = block.subtitle;
 
-    if (block.note) {
-      els.blockNote.textContent = block.note;
-      els.blockNote.hidden = false;
-    } else {
-      els.blockNote.hidden = true;
-    }
-
-    if (block.rcle) {
-      els.rcleBox.hidden = false;
-      els.rcleBox.innerHTML = "";
-      var rTitle = document.createElement("h2");
-      rTitle.className = "rcle-box__title";
-      rTitle.textContent = block.rcle.title;
-
-      var rBody = document.createElement("p");
-      rBody.className = "rcle-box__body";
-      rBody.textContent = block.rcle.body;
-
-      var label = document.createElement("label");
-      label.className = "choice-item";
-      label.setAttribute("for", block.rcle.checkboxId);
-
-      var cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.id = block.rcle.checkboxId;
-      cb.checked = Boolean(areaState.rcleAccepted);
-      cb.addEventListener("change", function () {
-        getActiveAreaState().rcleAccepted = cb.checked;
-      });
-
-      var span = document.createElement("span");
-      span.textContent = block.rcle.checkboxLabel;
-
-      label.appendChild(cb);
-      label.appendChild(span);
-      els.rcleBox.appendChild(rTitle);
-      els.rcleBox.appendChild(rBody);
-      els.rcleBox.appendChild(label);
-    } else {
-      els.rcleBox.hidden = true;
-      els.rcleBox.innerHTML = "";
-    }
-
     els.questionsContainer.innerHTML = "";
-    block.questions.forEach(function (q) {
-      els.questionsContainer.appendChild(buildQuestionNode(q, area, areaState));
+    block.questions.forEach(function (q, idx) {
+      els.questionsContainer.appendChild(buildQuestionNode(q, areaState, idx));
     });
 
-    els.prevStepBtn.disabled = blockIndex === 0;
     els.nextStepLabel.textContent = blockIndex === DATA.BLOCKS.length - 1
-      ? "Ir para tarefas com IA"
-      : "Avançar";
+      ? "Ir para atividades práticas"
+      : "Continuar";
   }
 
-  function buildQuestionNode(q, area, areaState) {
-    if (q.type === "select-course") {
-      var wrap = document.createElement("div");
-      wrap.className = "question-fieldset";
-
-      var label = document.createElement("label");
-      label.className = "field-label";
-      label.setAttribute("for", q.id);
-
-      var codeSpan = document.createElement("span");
-      codeSpan.className = "question-code mono";
-      codeSpan.textContent = q.code;
-      label.appendChild(codeSpan);
-      label.appendChild(document.createTextNode(q.label));
-
-      var select = document.createElement("select");
-      select.id = q.id;
-      select.name = q.id;
-      select.className = "select-input";
-
-      var placeholderOpt = document.createElement("option");
-      placeholderOpt.value = "";
-      placeholderOpt.textContent = "Selecione um curso (opcional no protótipo)";
-      select.appendChild(placeholderOpt);
-
-      area.courses.forEach(function (courseName) {
-        var opt = document.createElement("option");
-        opt.value = courseName;
-        opt.textContent = courseName;
-        select.appendChild(opt);
-      });
-
-      select.value = areaState.answers[q.id] || "";
-      select.addEventListener("change", function () {
-        getActiveAreaState().answers[q.id] = select.value;
-      });
-
-      wrap.appendChild(label);
-      wrap.appendChild(select);
-      if (q.hint) {
-        var hint = document.createElement("p");
-        hint.className = "field-hint";
-        hint.textContent = q.hint;
-        wrap.appendChild(hint);
-      }
-      return wrap;
-    }
-
+  function buildQuestionNode(q, areaState, questionIndex) {
     var fieldset = document.createElement("fieldset");
     fieldset.className = "question-fieldset";
 
     var legend = document.createElement("legend");
     legend.className = "question-legend";
+
+    var metaRow = document.createElement("span");
+    metaRow.className = "question-meta-row";
+
+    var qNum = document.createElement("span");
+    qNum.className = "question-num mono";
+    var displayNum = (questionIndex + 1) < 10 ? "0" + (questionIndex + 1) : String(questionIndex + 1);
+    qNum.textContent = "Questão " + displayNum;
+    metaRow.appendChild(qNum);
+
     var qCode = document.createElement("span");
-    qCode.className = "question-code mono";
+    qCode.className = "question-code dev-only mono";
     qCode.textContent = q.code;
-    legend.appendChild(qCode);
-    legend.appendChild(document.createTextNode(q.label));
+    metaRow.appendChild(qCode);
+
+    var stmtSpan = document.createElement("span");
+    stmtSpan.className = "question-statement";
+    stmtSpan.textContent = q.label;
+
+    legend.appendChild(metaRow);
+    legend.appendChild(stmtSpan);
     fieldset.appendChild(legend);
+
+    var bodyWrap = document.createElement("div");
+    bodyWrap.className = "question-body";
 
     if (q.hint) {
       var fsHint = document.createElement("p");
       fsHint.className = "field-hint";
       fsHint.textContent = q.hint;
-      fieldset.appendChild(fsHint);
+      bodyWrap.appendChild(fsHint);
     }
 
     var list = document.createElement("div");
@@ -448,24 +632,37 @@
         });
       }
 
-      var optSpan = document.createElement("span");
-      optSpan.textContent = opt.label;
-
       itemLabel.appendChild(input);
-      itemLabel.appendChild(optSpan);
+
+      if (q.type === "likert") {
+        var numSpan = document.createElement("span");
+        numSpan.className = "likert-num mono";
+        numSpan.textContent = opt.num;
+        var labelSpan = document.createElement("span");
+        labelSpan.className = "likert-label";
+        labelSpan.textContent = opt.label;
+        itemLabel.appendChild(numSpan);
+        itemLabel.appendChild(labelSpan);
+      } else {
+        var optSpan = document.createElement("span");
+        optSpan.textContent = opt.label;
+        itemLabel.appendChild(optSpan);
+      }
+
       list.appendChild(itemLabel);
     });
 
-    fieldset.appendChild(list);
+    bodyWrap.appendChild(list);
+    fieldset.appendChild(bodyWrap);
     return fieldset;
   }
 
   /* ==========================================================================
-     Etapa de Tarefas Práticas + Chat Lateral
+     Etapa 4: Atividades Práticas + Chat Isolado por Atividade
      ========================================================================== */
 
   function getActiveTaskObject() {
-    var tasks = DATA.getTasksForArea(state.activeAreaId);
+    var tasks = DATA.getTasksForArea(getEffectiveAreaId());
     for (var i = 0; i < tasks.length; i++) {
       if (tasks[i].id === state.activeTaskId) return tasks[i];
     }
@@ -473,15 +670,16 @@
   }
 
   function renderTasksStage() {
-    var area = DATA.getAreaById(state.activeAreaId);
+    var areaId = getEffectiveAreaId();
+    var area = DATA.getAreaById(areaId);
     var areaState = getActiveAreaState();
-    var tasks = DATA.getTasksForArea(state.activeAreaId);
+    var tasks = DATA.getTasksForArea(areaId);
     var task = getActiveTaskObject();
     var counts = getTaskCountMap(areaState);
 
-    els.tasksAreaBadge.textContent = area.name;
+    els.tasksAreaLabel.textContent = getContextLabel(area);
 
-    /* Tabs das 4 tarefas */
+    /* Abas das 4 atividades */
     els.taskTabs.innerHTML = "";
     tasks.forEach(function (t) {
       var btn = document.createElement("button");
@@ -490,24 +688,48 @@
       btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", t.id === task.id ? "true" : "false");
 
-      var mainTxt = document.createElement("span");
-      mainTxt.textContent = t.shortLabel;
-      var subTxt = document.createElement("span");
-      subTxt.className = "task-tab-sub mono";
-      var msgQty = counts[t.id] || 0;
-      subTxt.textContent = msgQty + (msgQty === 1 ? " msg IA" : " msgs IA");
+      var topRow = document.createElement("div");
+      topRow.className = "task-tab-top";
 
-      btn.appendChild(mainTxt);
-      btn.appendChild(subTxt);
+      var idxSpan = document.createElement("span");
+      idxSpan.className = "task-tab-index mono";
+      idxSpan.textContent = t.indexLabel;
+      topRow.appendChild(idxSpan);
+
+      if ((areaState.taskAnswers[t.id] || "").trim().length > 0) {
+        var checkIcon = document.createElement("i");
+        checkIcon.className = "task-tab-check";
+        checkIcon.setAttribute("data-lucide", "check");
+        checkIcon.setAttribute("aria-hidden", "true");
+        topRow.appendChild(checkIcon);
+      }
+
+      var labelSpan = document.createElement("span");
+      labelSpan.className = "task-tab-label";
+      labelSpan.textContent = t.shortLabel;
+
+      var devSpan = document.createElement("span");
+      devSpan.className = "task-tab-dev dev-only mono";
+      devSpan.dataset.tabDev = t.id;
+      var msgQty = counts[t.id] || 0;
+      var secs = areaState.taskTimeSeconds[t.id] || 0;
+      devSpan.textContent = msgQty + " msgs · " + formatDuration(secs);
+
+      btn.appendChild(topRow);
+      btn.appendChild(labelSpan);
+      btn.appendChild(devSpan);
+
       btn.addEventListener("click", function () {
         state.activeTaskId = t.id;
         renderTasksStage();
+        refreshIcons();
       });
+
       els.taskTabs.appendChild(btn);
     });
 
-    /* Cartão do enunciado */
-    els.taskCodeLabel.textContent = task.code;
+    /* Enunciado da atividade */
+    els.taskCodeLabel.textContent = task.code + " de 04";
     els.taskDifficultyPill.textContent = task.difficultyLabel;
     els.taskDifficultyPill.dataset.level = task.difficulty;
     els.taskCardTitle.textContent = task.title;
@@ -527,15 +749,17 @@
     updateAnswerWordCount(currentAnswer);
 
     var taskIndex = tasks.findIndex(function (t) { return t.id === task.id; });
-    els.prevTaskBtn.disabled = taskIndex <= 0;
+    els.prevTaskLabel.textContent = taskIndex <= 0 ? "Voltar ao questionário" : "Atividade anterior";
     els.nextTaskLabel.textContent = taskIndex === tasks.length - 1
-      ? "Finalizar e ver coleta"
-      : "Próxima tarefa";
+      ? "Finalizar participação"
+      : "Próxima atividade";
 
-    renderChatMessages();
+    /* Chat dedicado exclusivamente a esta atividade */
+    els.chatTaskSubtitle.textContent = "Conversa da " + task.code.toLowerCase();
+    renderChatMessages(task);
     renderChatSuggestions(task);
-    updatePromptCountersUI();
-    updateTimersUI();
+    updateDevTelemetryUI();
+    refreshIcons();
   }
 
   function updateAnswerWordCount(text) {
@@ -549,7 +773,7 @@
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "suggestion-chip";
-      btn.textContent = "Testar prompt " + (idx + 1);
+      btn.textContent = "Prompt teste " + (idx + 1);
       btn.title = suggestion;
       btn.addEventListener("click", function () {
         els.chatInput.value = suggestion;
@@ -559,73 +783,77 @@
     });
   }
 
-  function renderChatMessages() {
+  function renderChatMessages(task) {
     var areaState = getActiveAreaState();
-    var allLogs = areaState.interactions;
-    var visibleLogs = state.chatScope === "task"
-      ? allLogs.filter(function (item) { return item.taskId === state.activeTaskId; })
-      : allLogs;
+    var visibleLogs = areaState.interactions.filter(function (item) {
+      return item.taskId === task.id;
+    });
 
     els.chatMessages.innerHTML = "";
 
     if (visibleLogs.length === 0) {
       var empty = document.createElement("div");
       empty.className = "chat-empty";
-      var strong = document.createElement("strong");
-      strong.textContent = state.chatScope === "task"
-        ? "Nenhuma mensagem enviada nesta tarefa ainda."
-        : "Nenhuma interação com a IA nesta área ainda.";
-      var p = document.createElement("p");
-      p.textContent = "Use o campo abaixo (ou um exemplo rápido) para simular um prompt. A aplicação conta turnos e salva prompt + resposta.";
-      empty.appendChild(strong);
-      empty.appendChild(p);
+      var p1 = document.createElement("p");
+      p1.textContent = "Nenhuma mensagem nesta atividade ainda.";
+      var p2 = document.createElement("p");
+      p2.textContent = "Use este espaço se desejar apoio para estruturar ideias ou revisar sua resposta. Cada atividade possui seu próprio chat.";
+      empty.appendChild(p1);
+      empty.appendChild(p2);
       els.chatMessages.appendChild(empty);
       return;
     }
 
-    var lastTaskId = null;
     visibleLogs.forEach(function (entry) {
-      if (state.chatScope === "all" && entry.taskId !== lastTaskId) {
-        var divider = document.createElement("div");
-        divider.className = "chat-task-divider";
-        divider.textContent = entry.taskCode + " · " + entry.difficultyLabel;
-        els.chatMessages.appendChild(divider);
-        lastTaskId = entry.taskId;
-      }
-
-      /* Bolha do estudante */
+      /* Mensagem do participante */
       var userBubble = document.createElement("div");
       userBubble.className = "msg-bubble msg-bubble--user";
+
       var userMeta = document.createElement("div");
       userMeta.className = "msg-meta";
-      userMeta.innerHTML = "<span>Você · Prompt #" + entry.turnInTask + "</span><span class=\"mono\">" + formatDuration(entry.elapsedSeconds) + "</span>";
+      var userLabel = document.createElement("span");
+      userLabel.textContent = "Você";
+      var userDev = document.createElement("span");
+      userDev.className = "msg-dev-meta dev-only mono";
+      userDev.textContent = "Prompt #" + entry.turnInTask + " · " + formatDuration(entry.elapsedSeconds);
+      userMeta.appendChild(userLabel);
+      userMeta.appendChild(userDev);
+
       var userBody = document.createElement("div");
       userBody.className = "msg-body";
       var userP = document.createElement("p");
       userP.textContent = entry.prompt;
       userBody.appendChild(userP);
+
       userBubble.appendChild(userMeta);
       userBubble.appendChild(userBody);
       els.chatMessages.appendChild(userBubble);
 
-      /* Bolha da IA simulada */
+      /* Resposta do assistente */
       var aiBubble = document.createElement("div");
       aiBubble.className = "msg-bubble msg-bubble--ai";
+
       var aiMeta = document.createElement("div");
       aiMeta.className = "msg-meta";
-
       var aiLabel = document.createElement("span");
-      aiLabel.textContent = "IA (simulação) · " + entry.taskCode;
+      aiLabel.textContent = "Assistente";
 
       var copyBtn = document.createElement("button");
       copyBtn.type = "button";
       copyBtn.className = "msg-copy-btn";
-      copyBtn.textContent = "Copiar";
+      copyBtn.innerHTML = "<i data-lucide=\"copy\" aria-hidden=\"true\"></i><span>Copiar</span>";
       copyBtn.addEventListener("click", function () {
-        var plain = [entry.aiResponse.lead].concat(entry.aiResponse.bullets, [entry.aiResponse.footnote]).join("\n");
+        var plain = [entry.aiResponse.lead]
+          .concat(entry.aiResponse.bullets, [entry.aiResponse.footnote])
+          .filter(Boolean)
+          .join("\n");
         copyToClipboard(plain, function () {
-          copyBtn.textContent = "Copiado";
-          setTimeout(function () { copyBtn.textContent = "Copiar"; }, 1800);
+          copyBtn.innerHTML = "<i data-lucide=\"check\" aria-hidden=\"true\"></i><span>Copiado</span>";
+          refreshIcons();
+          setTimeout(function () {
+            copyBtn.innerHTML = "<i data-lucide=\"copy\" aria-hidden=\"true\"></i><span>Copiar</span>";
+            refreshIcons();
+          }, 1800);
         });
       });
 
@@ -634,6 +862,7 @@
 
       var aiBody = document.createElement("div");
       aiBody.className = "msg-body";
+
       var leadP = document.createElement("p");
       leadP.textContent = entry.aiResponse.lead;
       aiBody.appendChild(leadP);
@@ -653,6 +882,7 @@
         footP.textContent = entry.aiResponse.footnote;
         aiBody.appendChild(footP);
       }
+
       aiBubble.appendChild(aiMeta);
       aiBubble.appendChild(aiBody);
       els.chatMessages.appendChild(aiBubble);
@@ -665,7 +895,7 @@
     var trimmed = promptText.trim();
     if (!trimmed) return;
 
-    var area = DATA.getAreaById(state.activeAreaId);
+    var area = DATA.getAreaById(getEffectiveAreaId());
     var areaState = getActiveAreaState();
     var task = getActiveTaskObject();
 
@@ -697,17 +927,16 @@
     };
 
     els.chatInput.value = "";
-    var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var reducedMotion = global.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reducedMotion) {
       areaState.interactions.push(interaction);
       renderTasksStage();
       return;
     }
 
-    /* Renderiza imediatamente o prompt do estudante e exibe indicador breve antes da resposta simulada */
     areaState.interactions.push(Object.assign({}, interaction, {
       aiResponse: {
-        lead: "Gerando resposta simulada...",
+        lead: "Escrevendo resposta...",
         bullets: [],
         footnote: ""
       }
@@ -720,14 +949,14 @@
         areaState.interactions[idx] = interaction;
       }
       renderTasksStage();
-    }, 450);
+    }, 360);
   }
 
   /* ==========================================================================
-     Drawer Mobile Acessível (< 1024px)
+     Drawer Mobile (< 1024px)
      ========================================================================== */
 
-  var desktopMedia = window.matchMedia("(min-width: 1024px)");
+  var desktopMedia = global.matchMedia("(min-width: 1024px)");
 
   function openMobileChat() {
     if (desktopMedia.matches) return;
@@ -738,9 +967,11 @@
     els.chatBackdrop.hidden = false;
     els.mobileChatBtn.setAttribute("aria-expanded", "true");
 
-    els.appHeader.inert = true;
+    if (els.devBar) els.devBar.inert = true;
+    if (els.tasksHeader) els.tasksHeader.inert = true;
     els.tasksColumn.inert = true;
     els.mobileChatBtn.inert = true;
+    if (els.appFooter) els.appFooter.inert = true;
 
     els.closeChatBtn.focus();
   }
@@ -753,11 +984,13 @@
     els.chatBackdrop.hidden = true;
     els.mobileChatBtn.setAttribute("aria-expanded", "false");
 
-    els.appHeader.inert = false;
+    if (els.devBar) els.devBar.inert = false;
+    if (els.tasksHeader) els.tasksHeader.inert = false;
     els.tasksColumn.inert = false;
     els.mobileChatBtn.inert = false;
+    if (els.appFooter) els.appFooter.inert = false;
 
-    if (!desktopMedia.matches && state.currentStep === 5) {
+    if (!desktopMedia.matches && state.currentStep === 4) {
       els.mobileChatBtn.focus();
     }
   }
@@ -769,13 +1002,14 @@
   });
 
   /* ==========================================================================
-     Resumo final e Payload estruturado (Coleta)
+     Conclusão e Payload Estruturado (Coleta Discreta)
      ========================================================================== */
 
   function buildCollectionPayload() {
-    var area = DATA.getAreaById(state.activeAreaId);
+    var areaId = getEffectiveAreaId();
+    var area = DATA.getAreaById(areaId);
     var areaState = getActiveAreaState();
-    var tasks = DATA.getTasksForArea(state.activeAreaId);
+    var tasks = DATA.getTasksForArea(areaId);
     var counts = getTaskCountMap(areaState);
     var tasksWithAi = 0;
     var answeredTasks = 0;
@@ -786,27 +1020,28 @@
     });
 
     return {
-      prototypeVersion: "1.0",
+      schemaVersion: "2.0",
       sessionStartedAt: state.sessionStartedAt,
       exportedAt: new Date().toISOString(),
-      activeArea: {
-        id: area.id,
-        name: area.name
+      participant: {
+        course: state.selectedCourse || areaState.selectedCourse || null,
+        areaId: area.id,
+        areaName: area.name,
+        consentAccepted: Boolean(areaState.rcleAccepted || state.welcomeConsentChecked)
       },
       timing: {
         totalElapsedSeconds: state.globalElapsedSeconds,
         totalFormatted: formatDuration(state.globalElapsedSeconds),
-        byStepSeconds: {
-          bloco0_perfil: state.stepTimeSeconds[0],
-          bloco1_uso: state.stepTimeSeconds[1],
-          bloco2_glat: state.stepTimeSeconds[2],
-          bloco3_percepcoes: state.stepTimeSeconds[3],
-          bloco4_etica: state.stepTimeSeconds[4],
-          bloco5_tarefas: state.stepTimeSeconds[5]
+        byStageSeconds: {
+          etapa0_inicio: state.stepTimeSeconds[0],
+          etapa1_perfil_uso: state.stepTimeSeconds[1],
+          etapa2_letramento: state.stepTimeSeconds[2],
+          etapa3_percepcoes: state.stepTimeSeconds[3],
+          etapa4_atividades: state.stepTimeSeconds[4]
         },
         byTaskSeconds: Object.assign({}, areaState.taskTimeSeconds)
       },
-      dependencyMetrics: {
+      interactionMetrics: {
         totalPromptsSent: areaState.interactions.length,
         promptsByTask: counts,
         tasksUsingAiCount: tasksWithAi,
@@ -814,7 +1049,6 @@
         averagePromptsPerTask: Number((areaState.interactions.length / tasks.length).toFixed(2))
       },
       questionnaire: {
-        rcleAccepted: areaState.rcleAccepted,
         answers: areaState.answers
       },
       taskSubmissions: tasks.map(function (t) {
@@ -837,7 +1071,10 @@
           elapsedSeconds: entry.elapsedSeconds,
           timestampIso: entry.timestampIso,
           prompt: entry.prompt,
-          aiResponseText: [entry.aiResponse.lead].concat(entry.aiResponse.bullets, [entry.aiResponse.footnote]).join(" ")
+          aiResponseText: [entry.aiResponse.lead]
+            .concat(entry.aiResponse.bullets, [entry.aiResponse.footnote])
+            .filter(Boolean)
+            .join(" ")
         };
       })
     };
@@ -845,14 +1082,18 @@
 
   function renderSummaryStage() {
     var payload = buildCollectionPayload();
-    var area = DATA.getAreaById(state.activeAreaId);
+    var area = DATA.getAreaById(getEffectiveAreaId());
+
     els.summaryAreaBadge.textContent = area.name;
+    els.summaryAreaContext.textContent = payload.participant.course
+      ? "Curso informado: " + payload.participant.course
+      : "Visão visível apenas no modo desenvolvedor";
 
     var kpis = [
       { label: "Tempo total", value: payload.timing.totalFormatted },
-      { label: "Mensagens à IA", value: String(payload.dependencyMetrics.totalPromptsSent) },
-      { label: "Tarefas com IA", value: payload.dependencyMetrics.tasksUsingAiCount + " / 4" },
-      { label: "Respostas finais", value: payload.dependencyMetrics.tasksAnsweredCount + " / 4" }
+      { label: "Prompts enviados", value: String(payload.interactionMetrics.totalPromptsSent) },
+      { label: "Atividades com IA", value: payload.interactionMetrics.tasksUsingAiCount + " / 4" },
+      { label: "Respostas finais", value: payload.interactionMetrics.tasksAnsweredCount + " / 4" }
     ];
 
     els.summaryKpis.innerHTML = "";
@@ -882,7 +1123,7 @@
     if (payload.aiInteractions.length === 0) {
       var empty = document.createElement("p");
       empty.className = "field-hint";
-      empty.textContent = "Nenhum prompt foi enviado à IA nesta área (indicador de uso autônomo / sem dependência de chat).";
+      empty.textContent = "Nenhum prompt enviado ao assistente nesta sessão.";
       els.summaryInteractionsList.appendChild(empty);
     } else {
       payload.aiInteractions.forEach(function (item) {
@@ -890,25 +1131,54 @@
         card.className = "log-card";
         card.innerHTML =
           "<div class=\"log-card__head\">" +
-            "<span><strong>" + item.taskId.toUpperCase() + "</strong> · Prompt #" + item.turnInTask + " (global #" + item.turnGlobal + ")</span>" +
+            "<span><strong>" + escapeHtml(item.taskId.toUpperCase()) + "</strong> · Prompt #" + item.turnInTask + " (global #" + item.turnGlobal + ")</span>" +
             "<span class=\"mono\">" + formatDuration(item.elapsedSeconds) + "</span>" +
           "</div>" +
           "<p><strong>Prompt:</strong> " + escapeHtml(item.prompt) + "</p>" +
-          "<p><strong>Resposta IA:</strong> " + escapeHtml(item.aiResponseText) + "</p>";
+          "<p><strong>Assistente:</strong> " + escapeHtml(item.aiResponseText) + "</p>";
         els.summaryInteractionsList.appendChild(card);
       });
     }
   }
 
+  function downloadPayloadJson() {
+    var payload = buildCollectionPayload();
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "coleta-pesquisa-" + payload.participant.areaId + ".json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
   function openTelemetryDialog() {
     var payload = buildCollectionPayload();
     els.dialogMetrics.innerHTML =
-      "<div class=\"kpi-card\"><span class=\"kpi-card__label\">Área ativa</span><span class=\"kpi-card__value\" style=\"font-size:1.05rem\">" + escapeHtml(payload.activeArea.name) + "</span></div>" +
-      "<div class=\"kpi-card\"><span class=\"kpi-card__label\">Tempo total</span><span class=\"kpi-card__value mono\" style=\"font-size:1.15rem\">" + payload.timing.totalFormatted + "</span></div>" +
-      "<div class=\"kpi-card\"><span class=\"kpi-card__label\">Prompts à IA</span><span class=\"kpi-card__value mono\" style=\"font-size:1.15rem\">" + payload.dependencyMetrics.totalPromptsSent + "</span></div>";
+      "<div class=\"kpi-card\"><span class=\"kpi-card__label\">Curso / Área</span><span class=\"kpi-card__value\" style=\"font-size:15px\">" + escapeHtml(payload.participant.course || payload.participant.areaName) + "</span></div>" +
+      "<div class=\"kpi-card\"><span class=\"kpi-card__label\">Tempo acumulado</span><span class=\"kpi-card__value mono\" style=\"font-size:18px\">" + payload.timing.totalFormatted + "</span></div>" +
+      "<div class=\"kpi-card\"><span class=\"kpi-card__label\">Prompts à IA</span><span class=\"kpi-card__value mono\" style=\"font-size:18px\">" + payload.interactionMetrics.totalPromptsSent + "</span></div>";
 
     els.telemetryJsonPreview.textContent = JSON.stringify(payload, null, 2);
     els.telemetryDialog.showModal();
+  }
+
+  function resetSession() {
+    var keepDev = state.devMode;
+    state = createInitialState();
+    state.devMode = keepDev;
+    clearAreaTheme();
+    if (els.consentTermsBox) els.consentTermsBox.scrollTop = 0;
+    els.welcomeCourseError.hidden = true;
+    els.welcomeCourseSelect.removeAttribute("aria-invalid");
+    els.welcomeConsentError.hidden = true;
+    els.rcleConsent.removeAttribute("aria-invalid");
+    els.summaryCopyFeedback.textContent = "";
+    if (keepDev) setArea("agrarias", { skipRender: true });
+    goToStep(0);
+    updateDevTelemetryUI();
   }
 
   function copyToClipboard(text, onDone) {
@@ -941,40 +1211,71 @@
   }
 
   /* ==========================================================================
-     Eventos iniciais
+     Eventos
      ========================================================================== */
 
-  els.areaButtons.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      setArea(btn.dataset.areaBtn);
-    });
+  els.welcomeCourseSelect.addEventListener("change", function () {
+    var parsed = DATA.parseCourseSelection(els.welcomeCourseSelect.value);
+    els.welcomeCourseError.hidden = true;
+    els.welcomeCourseSelect.removeAttribute("aria-invalid");
+
+    if (!parsed.areaId) {
+      state.selectedCourse = "";
+      clearAreaTheme();
+      updateWelcomeSubmitState();
+      return;
+    }
+
+    state.selectedCourse = parsed.courseName;
+    setArea(parsed.areaId, { skipRender: true });
+    getActiveAreaState().selectedCourse = parsed.courseName;
+    updateWelcomeSubmitState();
   });
+
+  els.consentTermsBox.addEventListener("scroll", checkConsentScroll);
+
+  els.rcleConsent.addEventListener("change", function () {
+    var checked = Boolean(els.rcleConsent.checked);
+    state.welcomeConsentChecked = checked;
+    if (state.activeAreaId) {
+      getActiveAreaState().rcleAccepted = checked;
+    }
+    if (checked) {
+      els.welcomeConsentError.hidden = true;
+      els.rcleConsent.removeAttribute("aria-invalid");
+    }
+    updateWelcomeSubmitState();
+  });
+
+  els.startSurveyBtn.addEventListener("click", validateAndStart);
 
   els.prevStepBtn.addEventListener("click", function () {
     if (state.currentStep > 0) goToStep(state.currentStep - 1);
   });
 
   els.nextStepBtn.addEventListener("click", function () {
-    if (state.currentStep < 5) goToStep(state.currentStep + 1);
+    if (state.currentStep < 4) goToStep(state.currentStep + 1);
   });
 
   els.prevTaskBtn.addEventListener("click", function () {
-    var tasks = DATA.getTasksForArea(state.activeAreaId);
+    var tasks = DATA.getTasksForArea(getEffectiveAreaId());
     var idx = tasks.findIndex(function (t) { return t.id === state.activeTaskId; });
     if (idx > 0) {
       state.activeTaskId = tasks[idx - 1].id;
       renderTasksStage();
+    } else {
+      goToStep(3);
     }
   });
 
   els.nextTaskBtn.addEventListener("click", function () {
-    var tasks = DATA.getTasksForArea(state.activeAreaId);
+    var tasks = DATA.getTasksForArea(getEffectiveAreaId());
     var idx = tasks.findIndex(function (t) { return t.id === state.activeTaskId; });
     if (idx < tasks.length - 1) {
       state.activeTaskId = tasks[idx + 1].id;
       renderTasksStage();
     } else {
-      goToStep(6);
+      goToStep(5);
     }
   });
 
@@ -982,18 +1283,16 @@
     var val = els.taskAnswerInput.value;
     getActiveAreaState().taskAnswers[state.activeTaskId] = val;
     updateAnswerWordCount(val);
-    els.answerSaveStatus.textContent = "Salvo localmente";
-  });
+    els.answerSaveStatus.textContent = "Salvo";
 
-  /* Toggle de escopo do chat lateral (Esta tarefa vs Chat único) */
-  els.scopeButtons.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      state.chatScope = btn.dataset.chatScope;
-      els.scopeButtons.forEach(function (b) {
-        b.setAttribute("aria-pressed", b.dataset.chatScope === state.chatScope ? "true" : "false");
-      });
-      renderChatMessages();
-    });
+    var activeTab = els.taskTabs.querySelector('[aria-selected="true"]');
+    if (activeTab) {
+      var hasCheck = Boolean(activeTab.querySelector(".task-tab-check"));
+      var hasText = val.trim().length > 0;
+      if (hasText !== hasCheck) {
+        renderTasksStage();
+      }
+    }
   });
 
   /* IME-safe Enter-to-submit no chat */
@@ -1016,8 +1315,11 @@
     handleSendPrompt(els.chatInput.value);
   });
 
-  /* Mobile drawer triggers */
+  /* Mobile drawer */
   els.mobileChatBtn.addEventListener("click", openMobileChat);
+  if (els.inlineMobileChatBtn) {
+    els.inlineMobileChatBtn.addEventListener("click", openMobileChat);
+  }
   els.closeChatBtn.addEventListener("click", closeMobileChat);
   els.chatBackdrop.addEventListener("click", closeMobileChat);
 
@@ -1025,27 +1327,66 @@
     if (event.key === "Escape" && state.mobileChatOpen) {
       closeMobileChat();
     }
+    if (event.altKey && event.shiftKey && (event.key === "D" || event.key === "d")) {
+      event.preventDefault();
+      setDevMode(!state.devMode);
+    }
   });
 
-  /* Telemetria Dialog & Summary Actions */
+  /* Modo Desenvolvedor */
+  els.toggleDevBtn.addEventListener("click", function () {
+    setDevMode(!state.devMode);
+  });
+
+  els.closeDevBtn.addEventListener("click", function () {
+    setDevMode(false);
+  });
+
+  els.areaButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setArea(btn.dataset.areaBtn);
+    });
+  });
+
+  /* Dialog de Telemetria (inclui fallback para navegadores sem closedBy) */
   els.openTelemetryBtn.addEventListener("click", openTelemetryDialog);
   els.closeTelemetryBtn.addEventListener("click", function () {
     els.telemetryDialog.close();
   });
-  els.telemetryDialog.addEventListener("click", function (event) {
-    if (event.target === els.telemetryDialog) els.telemetryDialog.close();
-  });
+
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    els.telemetryDialog.addEventListener("click", function (event) {
+      if (event.target !== els.telemetryDialog) return;
+      var rect = els.telemetryDialog.getBoundingClientRect();
+      var inside = (
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width
+      );
+      if (!inside) els.telemetryDialog.close();
+    });
+  }
 
   els.dialogCopyJsonBtn.addEventListener("click", function () {
     var json = JSON.stringify(buildCollectionPayload(), null, 2);
     copyToClipboard(json, function () {
-      els.dialogCopyJsonBtn.textContent = "Copiado!";
-      setTimeout(function () { els.dialogCopyJsonBtn.textContent = "Copiar JSON"; }, 1800);
+      els.dialogCopyJsonBtn.innerHTML = "<i data-lucide=\"check\" aria-hidden=\"true\"></i><span>Copiado</span>";
+      refreshIcons();
+      setTimeout(function () {
+        els.dialogCopyJsonBtn.innerHTML = "<i data-lucide=\"copy\" aria-hidden=\"true\"></i><span>Copiar JSON</span>";
+        refreshIcons();
+      }, 1800);
     });
   });
 
+  els.dialogDownloadJsonBtn.addEventListener("click", downloadPayloadJson);
+
+  /* Ações da tela final */
+  els.restartSessionBtn.addEventListener("click", resetSession);
+
   els.backToTasksBtn.addEventListener("click", function () {
-    goToStep(5);
+    goToStep(4);
   });
 
   els.copyJsonBtn.addEventListener("click", function () {
@@ -1056,19 +1397,11 @@
   });
 
   els.downloadJsonBtn.addEventListener("click", function () {
-    var payload = buildCollectionPayload();
-    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "coleta-ic-" + payload.activeArea.id + ".json";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadPayloadJson();
     els.summaryCopyFeedback.textContent = "Arquivo JSON baixado com os registros desta sessão.";
   });
 
   /* Inicialização */
-  setArea("agrarias");
+  populateCourseSelect();
+  setDevMode(state.devMode);
 })(window);
